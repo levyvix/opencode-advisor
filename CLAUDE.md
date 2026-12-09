@@ -31,6 +31,14 @@ npm publish --access public
 
 ## Install (local)
 
+One command, no clone:
+
+```bash
+bunx github:levyvix/opencode-advisor --all          # or #v2.0.0 to pin
+```
+
+Or from a clone:
+
 ```bash
 bun run setup          # copies advisor to ~/.config/opencode/plugins/advisor/index.ts
 bun run setup --all
