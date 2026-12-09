@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.4.0 — 2026-12-09
+
+Align the policy and cost controls with Anthropic's published advisor tool guidance.
+
+- Policy now states that the advisor takes no parameters and sees every tool call and
+  result, adds the two measured timings (early call after orientation, final call
+  after writes and test output), and warns that a passing self-test is not evidence
+  the advice was wrong. Conflicts are reconciled in one more advisor call.
+- The word limit is now a line addressed to the advisor in the user message, which is
+  followed more reliably than a third-person instruction. `words` option, default 180.
+- `maxUses` option caps advisor calls per session (default 8, 0 = unlimited).
+- Documented the guidance we deliberately did not adopt: the mid-conversation nudge
+  (+7pp on Haiku, no effect on Sonnet, negative on Opus) and the hard write checkpoint
+  (over-calls on tasks that need no planning, ~4pp cost on browse-heavy work).
+
 ## 2.3.0 — 2026-12-09
 
 Give the advisor the context the executor actually gathered. It has no tools, so a

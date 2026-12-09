@@ -1,6 +1,6 @@
 {
   "name": "@u007/opencode-advisor",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "OpenCode plugins for the V2 plugin API \u2014 advisor() tool and /btw command",
   "type": "module",
   "main": "src/advisor.ts",

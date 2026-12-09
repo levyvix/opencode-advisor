@@ -23,6 +23,8 @@ Disable the injection with the `policy` option if you only want the tool descrip
 { "plugins": [{ "package": "./opencode-advisor/src/advisor", "options": { "policy": false } }] }
 ```
 
+Options: `policy` (default `true`), `words` (default `180`), `maxUses` (default `8`, `0` = unlimited), plus `model` / `providerID` + `modelID`.
+
 ## Footer badge
 
 The TUI part adds a counter to the prompt footer for the current session:
@@ -33,6 +35,24 @@ The TUI part adds a counter to the prompt footer for the current session:
 ```
 
 It counts both call shapes: a part named `advisor` (direct tool call) and an `execute` part whose code calls `tools.advisor()` (Code Mode). Merely searching for or mentioning the word "advisor" does not count. The counter is session-scoped and disappears when there are no calls.
+
+## Notes taken from Anthropic's advisor tool
+
+The design follows the published [`advisor_20260301` tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool) where it transfers to a plugin:
+
+**Adopted**
+
+- **Two timings:** an early call after a few exploratory reads (not before orientation), and a final call after writes and test output are in the transcript.
+- **The advisor sees everything the executor did:** the policy says so explicitly, and tool calls/results are in the transcript.
+- **"A passing self-test is not evidence the advice is wrong."** Written into the policy verbatim in spirit: adapt only on primary-source evidence, and reconcile conflicts in one more call.
+- **Word cap addressed to the advisor.** A line in the user message (`Advisor: keep your guidance under N words`) is followed more reliably than a third-person instruction in a system prompt. `words` option, default 180.
+- **Per-session call cap.** `maxUses` option, default 8 (`0` disables). Long tasks need two or three calls; a cap stops runaway spend.
+- **Pairing advice:** the gain shrinks as the executor approaches the advisor's capability, so a cheap executor plus a stronger advisor is the intended shape.
+
+**Measured, then not adopted**
+
+- **Mid-conversation nudge for under-calling executors** (an extra user message before the second turn). Anthropic measured +7pp pass rate on Haiku, no effect on Sonnet, and a slight *loss* on Opus. The injected policy already gets calls from `deepseek-v4.1-flash`, `claude-haiku-5-5` and `gpt-6.1-sol` on substantive tasks, so the extra message would only add noise.
+- **Hard checkpoint** ("first write/edit must be preceded by an advisor call, including one-line edits"). Anthropic reports it raises pass rates on under-calling tasks but over-calls on tasks where the first action needs no planning, and it cost ~4pp on browse-heavy workloads. Our blind tests show a mechanical rename correctly skipping the advisor, which is the behavior we want to keep.
 
 ```
 Executor: "I need to plan this implementation → calls advisor()"
