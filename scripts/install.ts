@@ -1,101 +1,64 @@
+#!/usr/bin/env bun
 import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync } from "fs"
-import { createHash } from "crypto"
-import { join, dirname } from "path"
+import { dirname, join } from "path"
 import { fileURLToPath } from "url"
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const PKG = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"))
 const VERSION = PKG.version
-const PLUGINS_DIR = join(process.env.HOME!, ".config", "opencode", "plugins")
-const COMMANDS_DIR = join(process.env.HOME!, ".config", "opencode", "commands")
+const OPENCODE_DIR = join(process.env.HOME!, ".config", "opencode")
+const PLUGINS_DIR = join(OPENCODE_DIR, "plugins")
 
-type Plugin = {
+// V2 discovers local plugins as directories containing `index.ts` (or `server.ts`).
+type Target = {
   id: string
   src: string
-  dest: string
-  commands?: { src: string; dest: string }[]
+  dir: string
 }
 
-const PLUGINS: Plugin[] = [
-  {
-    id: "advisor",
-    src: join(ROOT, "src", "advisor.ts"),
-    dest: join(PLUGINS_DIR, "advisor.ts"),
-  },
-  {
-    id: "btw",
-    src: join(ROOT, "src", "btw.ts"),
-    dest: join(PLUGINS_DIR, "btw.ts"),
-    commands: [
-      {
-        src: join(ROOT, "commands", "btw.md"),
-        dest: join(COMMANDS_DIR, "btw.md"),
-      },
-    ],
-  },
+const TARGETS: Target[] = [
+  { id: "advisor", src: join(ROOT, "src", "advisor.ts"), dir: join(PLUGINS_DIR, "advisor") },
 ]
 
-function ensureDir(dir: string) {
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+function dest(target: Target) {
+  return join(target.dir, "index.ts")
 }
 
-function hashFile(path: string): string | null {
-  try {
-    return createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 12)
-  } catch {
-    return null
-  }
+function ensureDir(path: string) {
+  if (!existsSync(path)) mkdirSync(path, { recursive: true })
 }
 
-type PluginStatus = "missing" | "current" | "stale" | "unknown"
-
-function checkStatus(p: Plugin): { status: PluginStatus; srcHash: string; dstHash: string | null } {
-  const srcHash = hashFile(p.src) ?? "?"
-  const dstHash = hashFile(p.dest)
-  if (!dstHash) return { status: "missing", srcHash, dstHash: null }
-  return { status: srcHash === dstHash ? "current" : "stale", srcHash, dstHash }
+function checkStatus(target: Target) {
+  const file = dest(target)
+  if (!existsSync(file)) return "missing"
+  const installed = readFileSync(file, "utf-8")
+  const source = readFileSync(target.src, "utf-8")
+  return installed === source ? "current" : "stale"
 }
 
 function showStatus() {
   const header = `Plugin          Status     Version`
   console.log(header)
   console.log("─".repeat(header.length))
-  for (const p of PLUGINS) {
-    const { status } = checkStatus(p)
+  for (const target of TARGETS) {
+    const status = checkStatus(target)
     const label = status === "missing" ? "not installed" : status === "current" ? "current ✓" : "outdated !"
-    console.log(`${p.id.padEnd(16)} ${label.padEnd(10)} ${VERSION}`)
-    if (p.commands) {
-      const cmdLabel = existsSync(p.commands[0].dest) ? "installed" : "not installed"
-      console.log(`  └ cmd         ${cmdLabel}`)
-    }
+    console.log(`${target.id.padEnd(16)} ${label.padEnd(10)} ${VERSION}`)
   }
 }
 
-function copyFile(src: string, dest: string, label: string) {
-  ensureDir(dirname(dest))
-  copyFileSync(src, dest)
-  console.log(`  ${label} → ${dest}`)
+function install(target: Target) {
+  ensureDir(target.dir)
+  console.log(`Installing ${target.id} v${VERSION}...`)
+  copyFileSync(target.src, dest(target))
+  console.log(`  ${target.id} → ${dest(target)}`)
 }
 
-function install(p: Plugin) {
-  ensureDir(PLUGINS_DIR)
-  console.log(`Installing ${p.id} v${VERSION}...`)
-  copyFile(p.src, p.dest, "plugin")
-  if (p.commands) {
-    for (const cmd of p.commands) {
-      copyFile(cmd.src, cmd.dest, "cmd")
-    }
-  }
-  console.log(`  done`)
-}
-
-function remove(p: Plugin) {
-  const files = [p.dest, ...(p.commands ?? []).map((c) => c.dest)]
-  for (const f of files) {
-    if (existsSync(f)) {
-      unlinkSync(f)
-      console.log(`  removed ${f}`)
-    }
+function remove(target: Target) {
+  const file = dest(target)
+  if (existsSync(file)) {
+    unlinkSync(file)
+    console.log(`  removed ${file}`)
   }
 }
 
@@ -119,16 +82,14 @@ async function interactive() {
   showStatus()
   console.log()
 
-  for (const p of PLUGINS) {
-    const { status } = checkStatus(p)
+  for (const target of TARGETS) {
+    const status = checkStatus(target)
     if (status === "missing") {
-      const ok = await ask(`Install ${p.id}?`)
-      if (ok) install(p)
+      if (await ask(`Install ${target.id}?`)) install(target)
     } else if (status === "stale") {
-      const ok = await ask(`Upgrade ${p.id} (source has changed)?`)
-      if (ok) install(p)
+      if (await ask(`Upgrade ${target.id} (source has changed)?`)) install(target)
     } else {
-      console.log(`${p.id}: up to date`)
+      console.log(`${target.id}: up to date`)
     }
   }
 
@@ -139,7 +100,7 @@ const args = process.argv.slice(2)
 
 if (args.includes("--help")) {
   console.log(`
-Usage: bun run install [flags] [plugin]
+Usage: bun run setup [flags] [plugin]
 
 Flags:
   (no args)          Interactive mode — shows status, prompts for actions
@@ -160,29 +121,29 @@ if (args.includes("--status")) {
 const removeIdx = args.indexOf("--remove")
 if (removeIdx >= 0) {
   const id = args[removeIdx + 1]
-  const p = PLUGINS.find((x) => x.id === id)
-  if (!p) {
+  const target = TARGETS.find((x) => x.id === id)
+  if (!target) {
     console.error(`Unknown plugin: ${id}`)
     process.exit(1)
   }
-  remove(p)
+  remove(target)
   process.exit(0)
 }
 
 if (args.includes("--all")) {
-  for (const p of PLUGINS) install(p)
+  for (const target of TARGETS) install(target)
   process.exit(0)
 }
 
-const argPlugins = args.filter((a) => !a.startsWith("--"))
-if (argPlugins.length > 0) {
-  for (const id of argPlugins) {
-    const p = PLUGINS.find((x) => x.id === id)
-    if (!p) {
+const named = args.filter((a) => !a.startsWith("--"))
+if (named.length > 0) {
+  for (const id of named) {
+    const target = TARGETS.find((x) => x.id === id)
+    if (!target) {
       console.error(`Unknown plugin: ${id}`)
       process.exit(1)
     }
-    install(p)
+    install(target)
   }
   process.exit(0)
 }
