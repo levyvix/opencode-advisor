@@ -10,6 +10,19 @@ The **`/btw` plugin is unchanged from upstream** and still targets V1. It is lef
 
 The `advisor` tool appears in the executor's tool list alongside `bash`, `read`, `edit`, etc. The executor decides **autonomously** when to call it based on the tool description's timing guidance — exactly like Claude Code's native advisor tool.
 
+The tool description alone is not enough: models routinely skip a tool they are never told to use, even when the task is substantive. The plugin therefore also injects an advisor policy into **every model request** through the `context` hook, so the timing rule is part of the system prompt rather than only the tool catalog. Measured with blind tasks (no mention of "advisor" in the user prompt):
+
+| Executor | Substantive task | Trivial question |
+| --- | --- | --- |
+| `opencode-go/deepseek-v4.1-flash` | calls advisor | skips advisor |
+| `openai/gpt-6.1-sol` | calls advisor | — |
+
+Disable the injection with the `policy` option if you only want the tool description:
+
+```jsonc
+{ "plugins": [{ "package": "./opencode-advisor/src/advisor", "options": { "policy": false } }] }
+```
+
 ```
 Executor: "I need to plan this implementation → calls advisor()"
          ↓

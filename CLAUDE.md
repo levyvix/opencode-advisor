@@ -14,6 +14,7 @@ Do not port, refactor, or extend `src/btw.ts` unless explicitly asked.
 ## Architecture (advisor)
 
 - `src/advisor.ts` default-exports `Plugin.define({ id: "advisor", setup })`. Tool and command registrations happen inside `setup` and are scoped to the plugin lifetime.
+- **Policy injection:** `ctx.session.hook("context", event => event.system.push({ type: "text", text: POLICY }))` adds the advisor timing rule to every model request. The tool description alone was not enough — blind tests showed executors skipping the tool on substantive tasks. Disable with `options.policy === false`.
 - **Tool registration:** `ctx.tool.transform(editor => editor.add({ name: "advisor", input: {}, execute }))`. No arguments; the executor calls it autonomously per the tool description.
 - **Transcript:** `ctx.session.context({ sessionID })` returns flat messages (`{ type: "user", text }`, `{ type: "assistant", content: [{ type: "text", text }] }`). The current message is filtered out by `context.messageID`.
 - **Advisor call:** stateless `ctx.experimental.generate.text({ model, prompt })` (falls back to the deprecated `ctx.generate.text`). No session is created or deleted, and the advisor has no tools, so it cannot recurse.

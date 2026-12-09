@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-09
+
+Make executors actually consult the advisor without being told to in the prompt.
+
+- The plugin registers a `context` hook that appends an advisor policy to every model
+  request, so the timing rule ("before substantive work, when stuck, before declaring
+  done") is part of the system prompt instead of only the tool description.
+- Blind tests, no mention of the tool in the user prompt: before, both
+  `deepseek-v4.1-flash` and `gpt-6.1-sol` skipped the advisor on substantive tasks;
+  after, both call it, and a trivial read-only question still skips it.
+- Opt out with `options.policy === false`; the tool and `/advisor` keep working.
+
 ## 2.0.0 — 2026-12-09
 
 Port the **advisor** plugin to the OpenCode V2 plugin API (`@opencode/plugin`). V1 plugin implementations do not run in OpenCode 2.x. The `/btw` plugin is untouched and keeps its V1 implementation.

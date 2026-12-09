@@ -35,6 +35,25 @@ On tasks longer than a few steps, call advisor at least once before committing t
 
 Give the advice serious weight. Only override if you have primary-source evidence that contradicts a specific claim. Surface conflicts in another advisor call rather than silently switching approaches.`
 
+/**
+ * Injected into every model request as system context. The tool description alone is
+ * not enough: executors routinely skip the advisor unless the rule is in their system
+ * prompt, so the policy lives here as well.
+ */
+const POLICY = `## Advisor policy (active in this session)
+
+You have an \`advisor\` tool that reads this conversation and returns a short plan or course correction from a stronger reviewer model. It takes no arguments.
+
+Use it on your own initiative, without being asked:
+- BEFORE substantive work — writing code, editing files, committing to an interpretation, or building on an assumption. Orientation first (reading files, searching, fetching docs), then call \`advisor\`.
+- When stuck: errors keep recurring, the approach is not converging, or results do not fit expectations.
+- Before you declare a task complete, after the deliverable is durable (file written, command run, change committed).
+- When you are about to change approach.
+
+Skip it only for short reactive turns where tool output directly dictates the next action.
+
+This is not optional paperwork: a skipped advisor call on substantive work is a mistake. Give its advice serious weight.`
+
 function formatRef(model: ModelRef) {
   return `${model.providerID}/${model.id}`
 }
@@ -108,6 +127,12 @@ function errorMessage(error: unknown) {
 export default Plugin.define({
   id: "advisor",
   async setup(ctx) {
+    if (ctx.options?.policy !== false) {
+      await ctx.session.hook("context", (event) => {
+        event.system.push({ type: "text", text: POLICY })
+      })
+    }
+
     async function currentModel(): Promise<ModelRef> {
       const fromEnv = envModel()
       if (fromEnv) return fromEnv
