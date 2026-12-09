@@ -1,6 +1,6 @@
 {
   "name": "@u007/opencode-advisor",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "OpenCode plugins for the V2 plugin API \u2014 advisor() tool and /btw command",
   "type": "module",
   "main": "src/advisor.ts",
@@ -9,11 +9,13 @@
   },
   "exports": {
     ".": "./src/advisor.ts",
+    "./tui": "./src/tui.tsx",
     "./btw": "./src/btw.ts"
   },
   "scripts": {
     "setup": "bun run scripts/install.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun run scripts/test-advice-count.ts"
   },
   "keywords": [
     "opencode",
@@ -36,5 +38,10 @@
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
   }
 }

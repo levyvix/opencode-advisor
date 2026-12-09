@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["src/advisor.ts", "scripts/**/*.ts"]
+  "include": ["src/advisor.ts", "src/advice-count.ts", "scripts/**/*.ts"]
 }
