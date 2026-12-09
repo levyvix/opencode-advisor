@@ -1,3 +1,4 @@
+#!/usr/bin/env bun
 import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync } from "fs"
 import { dirname, join } from "path"
 import { fileURLToPath } from "url"

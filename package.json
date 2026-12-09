@@ -4,6 +4,9 @@
   "description": "OpenCode plugins for the V2 plugin API — advisor() tool and /btw command",
   "type": "module",
   "main": "src/advisor.ts",
+  "bin": {
+    "opencode-advisor": "./scripts/install.ts"
+  },
   "exports": {
     ".": "./src/advisor.ts",
     "./btw": "./src/btw.ts"
