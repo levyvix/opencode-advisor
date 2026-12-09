@@ -46,6 +46,8 @@ Returns <300 word guidance → injected as tool result
 Executor continues with advice integrated
 ```
 
+The advisor has **no tools**. It cannot read files or browse the web, so it only knows what the transcript contains. The plugin includes tool calls and their outputs (truncated) in that transcript, and the injected policy tells the executor to gather the context first and say what it found. Context the executor did not gather is context the advisor does not have — and it will ask for what is missing instead of assuming a stack.
+
 ## Requirements
 
 - OpenCode >= 2.0

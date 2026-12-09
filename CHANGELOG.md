@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.3.0 — 2026-12-09
+
+Give the advisor the context the executor actually gathered. It has no tools, so a
+thin transcript made it guess — it once recommended Go APIs (`http.Error`,
+`http.StatusNotFound`) for a Node project.
+
+- The transcript now includes tool calls and their outputs (2k chars per result,
+  30k per transcript), so code the executor read is visible to the advisor.
+- The advisor system prompt states plainly that it cannot read files or browse, and
+  must ask for what is missing instead of assuming a language or framework.
+- The injected policy tells the executor that context it did not gather is context
+  the advisor does not have.
+- `scripts/test-transcript.ts` covers tool rendering, inclusion/exclusion and
+  truncation (8 cases); `bun run test` runs it with the advice-counter suite.
+
+Measured on the same Node demo: before, advice was generic and named the wrong
+stack; after, it names `src/server.js`/`createServer()` and reasons from the shell
+probes the executor ran.
+
 ## 2.2.0 — 2026-12-09
 
 A TUI part now shows how many times the advisor was consulted in the current session.
