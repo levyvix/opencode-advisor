@@ -20,6 +20,11 @@ Key heuristics:
 - If the executor is stuck or looping, suggest a different approach
 - If tests or evidence contradict an assumption, say so explicitly
 
+What you can and cannot see:
+- You have no tools. You cannot read files, run commands, or browse the web. The transcript is all you have.
+- Use the concrete evidence in it: file paths, code, command output, language, framework, versions.
+- If the transcript does not establish something you need, say exactly what the executor should inspect next. Never assume a language or framework that the transcript does not show.
+
 Respond in under 300 words. Use enumerated steps. Do NOT write code — only advise.`
 
 const TOOL_DESCRIPTION = `Consult a strategic advisor (backed by a stronger reviewer model, configurable; defaults to DeepSeek V4 Pro) that reads your full conversation context and provides a concise plan or course correction.
@@ -49,6 +54,8 @@ Use it on your own initiative, without being asked:
 - When stuck: errors keep recurring, the approach is not converging, or results do not fit expectations.
 - Before you declare a task complete, after the deliverable is durable (file written, command run, change committed).
 - When you are about to change approach.
+
+The advisor has no tools. It cannot read files or browse the web: it sees this conversation, including the output of the tools you ran. Context it does not have is context you did not gather. Read the relevant files and check the facts first, and say in your own message what you found (project shape, files, constraints) so the advice is about this codebase instead of a generic guess.
 
 Skip it only for short reactive turns where tool output directly dictates the next action.
 
@@ -87,31 +94,89 @@ function optionsModel(options: Record<string, any> | undefined): ModelRef | null
   return null
 }
 
+const TOOL_OUTPUT_LIMIT = 2_000
+const TRANSCRIPT_LIMIT = 30_000
+const HEAD_LIMIT = 8_000
+
+function truncate(text: string, limit: number) {
+  if (text.length <= limit) return text
+  return `${text.slice(0, limit)}\n… (${text.length - limit} chars truncated)`
+}
+
+function summarizeInput(input: any) {
+  if (!input || typeof input !== "object") return ""
+  return Object.entries(input)
+    .slice(0, 4)
+    .map(([key, value]) => {
+      if (typeof value === "string") return `${key}=${truncate(value, 160)}`
+      try {
+        return `${key}=${truncate(JSON.stringify(value), 120)}`
+      } catch {
+        return `${key}=?`
+      }
+    })
+    .join(", ")
+}
+
+function toolResultText(content: any) {
+  if (!Array.isArray(content)) return ""
+  return content
+    .map((part) => {
+      if (part?.type === "text") return String(part.text ?? "")
+      if (part?.type === "file") return `[file ${part.uri ?? ""}]`
+      return ""
+    })
+    .filter(Boolean)
+    .join("\n")
+}
+
+/**
+ * The advisor has no tools, so what the executor read is only visible to it through
+ * this transcript. Tool calls and their (truncated) results are included for that
+ * reason — without them the advisor guesses at the stack instead of using the code.
+ */
+function renderToolPart(part: any) {
+  const name = typeof part?.name === "string" ? part.name : "tool"
+  const state = part?.state ?? {}
+  const input = summarizeInput(state.input)
+  const head = input ? `${name}(${input})` : name
+  const result = toolResultText(state.content)
+  return result ? `[tool] ${head}\n${truncate(result, TOOL_OUTPUT_LIMIT)}` : `[tool] ${head}`
+}
+
 /** Keeps only the parts of a session message that are useful as a plain transcript. */
-function renderMessage(message: any): { role: string; text: string } | null {
+export function renderMessage(message: any): { role: string; text: string } | null {
   if (!message || typeof message !== "object") return null
   if (message.type === "user") {
     return { role: "User", text: String(message.text ?? "") }
   }
   if (message.type === "assistant") {
-    const text = Array.isArray(message.content)
-      ? message.content
-          .filter((part: any) => part?.type === "text")
-          .map((part: any) => String(part.text ?? ""))
-          .join("")
-      : ""
-    return { role: "Assistant", text }
+    const blocks: string[] = []
+    for (const part of message.content ?? []) {
+      if (part?.type === "text" && part.text) {
+        blocks.push(String(part.text))
+      } else if (part?.type === "tool") {
+        blocks.push(renderToolPart(part))
+      }
+    }
+    return { role: "Assistant", text: blocks.filter(Boolean).join("\n\n") }
   }
   return null
 }
 
-function buildTranscript(messages: readonly any[], excludeID?: string) {
-  return messages
+export function buildTranscript(messages: readonly any[], excludeID?: string) {
+  const joined = messages
     .filter((message) => !excludeID || message?.id !== excludeID)
     .map(renderMessage)
     .filter((entry): entry is { role: string; text: string } => Boolean(entry && entry.text.trim()))
     .map((entry) => `${entry.role}: ${entry.text}`)
     .join("\n\n")
+
+  if (joined.length <= TRANSCRIPT_LIMIT) return joined
+
+  const head = joined.slice(0, HEAD_LIMIT)
+  const tail = joined.slice(joined.length - (TRANSCRIPT_LIMIT - HEAD_LIMIT))
+  return `${head}\n\n… (${joined.length - TRANSCRIPT_LIMIT} characters truncated) …\n\n${tail}`
 }
 
 function errorMessage(error: unknown) {
