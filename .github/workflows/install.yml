@@ -1,0 +1,97 @@
+name: Install
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: install-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test
+
+  install:
+    name: install via ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: bunx
+            flags: ""
+          - tool: npx
+            flags: "--yes"
+    env:
+      # Test this exact commit, not the default branch: a PR must exercise its own code.
+      REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Resolve spec
+        run: echo "SPEC=github:${REPO}#${SHA}" >> "$GITHUB_ENV"
+
+      - name: Install with ${{ matrix.tool }}
+        run: ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --all
+
+      - name: Installed files
+        run: |
+          set -euo pipefail
+          dir="$HOME/.config/opencode/plugins/advisor"
+          ls -la "$dir"
+          for file in index.ts advice-count.ts tui.tsx; do
+            test -f "$dir/$file" || { echo "missing $file"; exit 1; }
+          done
+
+      - name: Installed files match the checkout
+        run: |
+          set -euo pipefail
+          dir="$HOME/.config/opencode/plugins/advisor"
+          diff -u src/advisor.ts "$dir/index.ts"
+          diff -u src/advice-count.ts "$dir/advice-count.ts"
+          diff -u src/tui.tsx "$dir/tui.tsx"
+
+      - name: Status reports current
+        run: |
+          set -euo pipefail
+          ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --status | tee status.txt
+          grep -q "current" status.txt
+
+      - name: Remove one file and reinstall
+        run: |
+          set -euo pipefail
+          rm "$HOME/.config/opencode/plugins/advisor/tui.tsx"
+          ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --status | tee status-stale.txt
+          grep -q "outdated" status-stale.txt
+          ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --all
+          test -f "$HOME/.config/opencode/plugins/advisor/tui.tsx"
+
+      - name: Remove
+        run: |
+          set -euo pipefail
+          ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --remove advisor
+          test ! -f "$HOME/.config/opencode/plugins/advisor/index.ts"
