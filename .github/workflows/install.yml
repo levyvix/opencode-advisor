@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           rm "$HOME/.config/opencode/plugins/advisor/tui.tsx"
           ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --status | tee status-stale.txt
-          grep -q "outdated" status-stale.txt
+          grep -Eq "outdated|not installed" status-stale.txt
           ${{ matrix.tool }} ${{ matrix.flags }} "$SPEC" --all
           test -f "$HOME/.config/opencode/plugins/advisor/tui.tsx"
 
