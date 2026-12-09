@@ -15,7 +15,7 @@
   "scripts": {
     "setup": "bun run scripts/install.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun run scripts/test-advice-count.ts && bun run scripts/test-transcript.ts"
+    "test": "bun run scripts/test-advice-count.ts && bun run scripts/test-transcript.ts && bun run scripts/test-prompt.ts"
   },
   "keywords": [
     "opencode",

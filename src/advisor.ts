@@ -62,6 +62,11 @@ If you retrieved data pointing one way and the advisor points another, do not si
 
 The advisor has no tools. It cannot read files or browse the web: it sees this conversation, including the output of the tools you ran. Context it does not have is context you did not gather. Read the relevant files and check the facts first, and say in your own message what you found (project shape, files, constraints), so the advice is about this codebase instead of a generic guess.
 
+Who to ask:
+- \`question\` (the user) only when they own the answer: product intent, missing or false premises, credentials, irreversible or destructive choices, personal or project preference. Never ask the user something the repository can answer.
+- \`advisor\` for technical judgment the transcript can settle: design, ordering, risk, debugging direction, conflicting evidence. Never use the advisor for something only the user can decide.
+- Neither, when the next action is dictated by tool output you just read or by an obvious call.
+
 Skip it only for short reactive turns where tool output directly dictates the next action.
 
 This is not optional paperwork: a skipped advisor call on substantive work is a mistake. Give its advice serious weight.`
@@ -194,6 +199,18 @@ function errorMessage(error: unknown) {
   }
 }
 
+export function buildPrompt(words: number, transcript: string) {
+  return [
+    SYSTEM_PROMPT,
+    "",
+    `(Advisor: please keep your guidance under ${words} words. I need a focused starting point, not a comprehensive plan.)`,
+    "",
+    "--- CONVERSATION TRANSCRIPT ---",
+    "",
+    transcript,
+  ].join("\n")
+}
+
 export default Plugin.define({
   id: "advisor",
   async setup(ctx) {
@@ -290,15 +307,7 @@ export default Plugin.define({
             return { content: "Advisor declined: no prior conversation to analyze." }
           }
 
-          const prompt = [
-            SYSTEM_PROMPT,
-            "",
-            `(Advisor: please keep your guidance under ${words} words. I need a focused starting point, not a comprehensive plan.)`,
-            "",
-            "--- CONVERSATION TRANSCRIPT ---",
-            "",
-            transcript,
-          ].join("\n")
+          const prompt = buildPrompt(words, transcript)
 
           try {
             const scope = ctx.experimental?.generate ?? ctx.generate
