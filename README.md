@@ -76,6 +76,34 @@ Configured local paths must name directories, not files.
 
 A package entry loads every part, so on OpenCode 2.x use the local-directory form above if you want to avoid loading the V1 `btw` part.
 
+### Policies (`plugin.use`)
+
+`plugin.use` denies a plugin by **unversioned package name or absolute path** — not by the plugin ID (`advisor`). OpenCode 2.5.0 tightened this check to verify what npm actually installs.
+
+- **Local install (default here):** the resource is the plugin directory, e.g. `/home/you/.config/opencode/plugins/advisor`. Under a broad `deny *`, allow that exact absolute path.
+- **npm / Git install:** the resource is the package or source spec. Git and URL sources need an allow rule for the exact spec (`github:levyvix/opencode-advisor`, `git+https://…`); wildcards such as `acme-*` do not match them. npm aliases are checked as the real package (`x@npm:pkg` → `pkg`), and a spec npm cannot parse is blocked whenever any `plugin.use` deny exists.
+
+```jsonc
+{
+  "policies": [
+    { "action": "plugin.use", "resource": "*", "effect": "deny" },
+    {
+      "action": "plugin.use",
+      "resource": "/home/you/.config/opencode/plugins/advisor",
+      "effect": "allow"
+    }
+  ]
+}
+```
+
+If you install through `plugins` instead, allow the spec you wrote:
+
+```jsonc
+{ "action": "plugin.use", "resource": "github:levyvix/opencode-advisor", "effect": "allow" }
+```
+
+With no `plugin.use` statements, nothing changes: unconfigured actions are allowed.
+
 ## Configuring the advisor model
 
 Defaults to `deepseek/deepseek-v4-pro`. Precedence, highest first:

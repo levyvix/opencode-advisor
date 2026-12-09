@@ -52,6 +52,8 @@ V2 discovers local plugin **directories** containing `index.ts` (or `server.ts`)
 { "plugins": ["./opencode-advisor/src/advisor"] }
 ```
 
+`plugin.use` policies match the **package name or absolute path**, not the plugin ID. The installed path is `/home/<user>/.config/opencode/plugins/advisor`; under `deny *` that exact directory needs an `allow`. Since 2.5.0 the check verifies what npm installs for package/Git sources, and Git/URL specs require an exact allow (wildcards do not cover them).
+
 ## Requirements
 
 - OpenCode >= 2.0 for the advisor plugin (`@opencode/plugin` dependency)
