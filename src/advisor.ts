@@ -25,7 +25,7 @@ What you can and cannot see:
 - Use the concrete evidence in it: file paths, code, command output, language, framework, versions.
 - If the transcript does not establish something you need, say exactly what the executor should inspect next. Never assume a language or framework that the transcript does not show.
 
-Respond in under 300 words. Use enumerated steps. Do NOT write code — only advise.`
+Use enumerated steps. Do NOT write code — only advise.`
 
 const TOOL_DESCRIPTION = `Consult a strategic advisor (backed by a stronger reviewer model, configurable; defaults to DeepSeek V4 Pro) that reads your full conversation context and provides a concise plan or course correction.
 
@@ -47,15 +47,25 @@ Give the advice serious weight. Only override if you have primary-source evidenc
  */
 const POLICY = `## Advisor policy (active in this session)
 
-You have an \`advisor\` tool that reads this conversation and returns a short plan or course correction from a stronger reviewer model. It takes no arguments.
+You have an \`advisor\` tool backed by a stronger reviewer model. It takes NO parameters — when you call it, this entire conversation is forwarded: the task, every tool call you made, and every result you saw.
 
-Use it on your own initiative, without being asked:
-- BEFORE substantive work — writing code, editing files, committing to an interpretation, or building on an assumption. Orientation first (reading files, searching, fetching docs), then call \`advisor\`.
-- When stuck: errors keep recurring, the approach is not converging, or results do not fit expectations.
-- Before you declare a task complete, after the deliverable is durable (file written, command run, change committed).
-- When you are about to change approach.
+Call advisor BEFORE substantive work — before writing, before committing to an interpretation, before building on an assumption. If the task requires orientation first (finding files, fetching a source, seeing what is there), do that, then call advisor. Orientation is not substantive work. Writing, editing, and declaring an answer are.
+Also call advisor:
+- When you believe the task is complete. BEFORE this call, make your deliverable durable: write the file, save the result, commit the change. The advisor call takes time; if the session ends during it, a durable result persists and an unwritten one does not.
+- When stuck — errors recurring, approach not converging, results that do not fit.
+- When considering a change of approach.
 
-The advisor has no tools. It cannot read files or browse the web: it sees this conversation, including the output of the tools you ran. Context it does not have is context you did not gather. Read the relevant files and check the facts first, and say in your own message what you found (project shape, files, constraints) so the advice is about this codebase instead of a generic guess.
+On tasks longer than a few steps, call advisor at least once before committing to an approach and once before declaring done. On short reactive tasks where the next action is dictated by tool output you just read, you do not need to call — the advisor adds most of its value on the first call, before the approach crystallizes.
+
+Give the advice serious weight. If you follow a step and it fails empirically, or you have primary-source evidence that contradicts a specific claim (the file says X), adapt. A passing self-test is not evidence the advice is wrong — it is evidence your test does not check what the advice is checking.
+If you retrieved data pointing one way and the advisor points another, do not silently switch: surface the conflict in one more advisor call — "I found X, you suggest Y, which constraint breaks the tie?"
+
+The advisor has no tools. It cannot read files or browse the web: it sees this conversation, including the output of the tools you ran. Context it does not have is context you did not gather. Read the relevant files and check the facts first, and say in your own message what you found (project shape, files, constraints), so the advice is about this codebase instead of a generic guess.
+
+Who to ask:
+- \`question\` (the user) only when they own the answer: product intent, missing or false premises, credentials, irreversible or destructive choices, personal or project preference. Never ask the user something the repository can answer.
+- \`advisor\` for technical judgment the transcript can settle: design, ordering, risk, debugging direction, conflicting evidence. Never use the advisor for something only the user can decide.
+- Neither, when the next action is dictated by tool output you just read or by an obvious call.
 
 Skip it only for short reactive turns where tool output directly dictates the next action.
 
@@ -189,9 +199,23 @@ function errorMessage(error: unknown) {
   }
 }
 
+export function buildPrompt(words: number, transcript: string) {
+  return [
+    SYSTEM_PROMPT,
+    "",
+    `(Advisor: please keep your guidance under ${words} words. I need a focused starting point, not a comprehensive plan.)`,
+    "",
+    "--- CONVERSATION TRANSCRIPT ---",
+    "",
+    transcript,
+  ].join("\n")
+}
+
 export default Plugin.define({
   id: "advisor",
   async setup(ctx) {
+    const calls = new Map<string, number>()
+
     if (ctx.options?.policy !== false) {
       await ctx.session.hook("context", (event) => {
         event.system.push({ type: "text", text: POLICY })
@@ -259,6 +283,16 @@ export default Plugin.define({
         input: { type: "object", properties: {}, additionalProperties: false },
         options: { codemode: true },
         async execute(_input, context) {
+          const limit = typeof ctx.options?.maxUses === "number" ? ctx.options.maxUses : 8
+          const used = calls.get(context.sessionID) ?? 0
+          if (limit > 0 && used >= limit) {
+            return {
+              content: `Advisor call limit reached (${limit} per session). Continue with the evidence you already have, or raise the maxUses option.`,
+            }
+          }
+          calls.set(context.sessionID, used + 1)
+
+          const words = typeof ctx.options?.words === "number" ? Math.max(40, ctx.options.words) : 180
           const model = await currentModel()
 
           let transcript: string
@@ -273,7 +307,7 @@ export default Plugin.define({
             return { content: "Advisor declined: no prior conversation to analyze." }
           }
 
-          const prompt = `${SYSTEM_PROMPT}\n\n--- CONVERSATION TRANSCRIPT ---\n\n${transcript}`
+          const prompt = buildPrompt(words, transcript)
 
           try {
             const scope = ctx.experimental?.generate ?? ctx.generate
