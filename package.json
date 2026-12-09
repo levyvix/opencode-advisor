@@ -1,7 +1,7 @@
 {
   "name": "@u007/opencode-advisor",
-  "version": "1.2.1",
-  "description": "OpenCode plugins — advisor() tool and /btw command",
+  "version": "2.0.0",
+  "description": "OpenCode plugins for the V2 plugin API — advisor() tool and /btw command",
   "type": "module",
   "main": "src/advisor.ts",
   "exports": {
@@ -9,16 +9,23 @@
     "./btw": "./src/btw.ts"
   },
   "scripts": {
-    "setup": "bun run scripts/install.ts"
+    "setup": "bun run scripts/install.ts",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": ["opencode", "plugin", "advisor", "btw", "deepseek"],
+  "packageManager": "bun@1.4.5",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/u007/opencode-advisor.git"
+    "url": "git+https://github.com/levyvix/opencode-advisor.git"
   },
   "dependencies": {
     "@opencode-ai/plugin": ">=1.4.9",
-    "@opencode-ai/sdk": ">=1.4.9"
+    "@opencode-ai/sdk": ">=1.4.9",
+    "@opencode/plugin": ">=2.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   }
 }

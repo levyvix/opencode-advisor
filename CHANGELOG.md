@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0 — 2026-12-09
+
+Port the **advisor** plugin to the OpenCode V2 plugin API (`@opencode/plugin`). V1 plugin implementations do not run in OpenCode 2.x. The `/btw` plugin is untouched and keeps its V1 implementation.
+
+- `advisor` now default-exports `Plugin.define({ id, setup })` instead of returning a hooks object.
+- The `advisor` tool registers through `ctx.tool.transform` and reads the transcript with `ctx.session.context`.
+- Advisor calls use stateless generation (`ctx.experimental.generate.text`), so no ephemeral session is created and deleted per call.
+- New `/advisor [provider/model|reset]` command shows or sets the advisor model at runtime. The choice is persisted with `ctx.storage` and validated against `ctx.model.list()`.
+- `plugins` (not `plugin`) is the config key for the advisor plugin; delete the old tuple entry when upgrading.
+- Setup script now installs the advisor plugin as `~/.config/opencode/plugins/advisor/index.ts`; it no longer touches `btw`.
+- Advisor dependency is `@opencode/plugin`; the V1 packages remain for the unmodified `btw` part.
+- The bundled `commands/btw.md` is unchanged.
+
 ## 1.2.1 — 2026-05-10
 
 - Refactored model config from `config` hook to plugin entry tuple `options` parameter for both advisor and BTW plugins.

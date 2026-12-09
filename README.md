@@ -1,6 +1,10 @@
 # OpenCode Advisor Plugin
 
-First-class `advisor()` tool for OpenCode. The executor model (any provider) can consult DeepSeek V4 Pro for strategic guidance mid-task — before writing code, when stuck, or before declaring done.
+First-class `advisor()` tool for OpenCode. The executor model (any provider) can consult a stronger reviewer model for strategic guidance mid-task — before writing code, when stuck, or before declaring done.
+
+This fork ports the **advisor** plugin to the OpenCode V2 plugin API (`@opencode/plugin`). The upstream repository targets the V1 API, whose plugins do not load in OpenCode 2.x.
+
+The **`/btw` plugin is unchanged from upstream** and still targets V1. It is left as-is for OpenCode 1.x users; it does not load on OpenCode 2.x.
 
 ## How it works
 
@@ -9,66 +13,83 @@ The `advisor` tool appears in the executor's tool list alongside `bash`, `read`,
 ```
 Executor: "I need to plan this implementation → calls advisor()"
          ↓
-Plugin intercepts, fetches session transcript via SDK
+Plugin reads the session transcript through the V2 session API
          ↓
-Creates ephemeral session, prompts deepseek-v4-pro with transcript
+Stateless generation with the advisor model (no temp session, no tools)
          ↓
 Returns <300 word guidance → injected as tool result
          ↓
 Executor continues with advice integrated
 ```
 
+## Requirements
+
+- OpenCode >= 2.0
+- An authenticated provider for the advisor model (`/connect`)
+
 ## Install
 
+### Local plugin directory (recommended)
+
+OpenCode V2 loads every directory under `~/.config/opencode/plugins/` that contains an `index.ts` (`server.ts` also works):
+
 ```bash
-```bash
-npm install -g @u007/opencode-advisor
+git clone https://github.com/levyvix/opencode-advisor
+cd opencode-advisor
+bun run setup          # copies the advisor plugin into ~/.config/opencode/plugins/advisor/index.ts
+bun run setup --all    # non-interactive
+bun run setup --status # show what is installed
 ```
 
-Then add to `opencode.json`:
+Or point the config at the repo's source directory:
 
-```json
+```jsonc
 {
-  "plugin": ["@u007/opencode-advisor"]
+  "plugins": ["./opencode-advisor/src/advisor"]
 }
 ```
 
-Or use the setup script for interactive toggle:
+Configured local paths must name directories, not files.
 
-```bash
-bun run setup         # interactive — shows status, prompts actions
-bun run setup btw     # install/upgrade a specific plugin
-bun run setup --all   # install/upgrade everything
+### As a package
+
+```jsonc
+{
+  "plugins": ["@u007/opencode-advisor"]
+}
 ```
 
-Or drop plugin `.ts` files into `~/.config/opencode/plugins/` for zero-config setup.
+A package entry loads every part, so on OpenCode 2.x use the local-directory form above if you want to avoid loading the V1 `btw` part.
 
 ## Configuring the advisor model
 
-Defaults to `deepseek/deepseek-v4-pro`. Override via either:
+Defaults to `deepseek/deepseek-v4-pro`. Precedence, highest first:
 
-**1. `opencode.json`** — pass options in the plugin entry:
+1. **`/advisor <model>` command** — persisted per plugin, survives restarts.
+   ```
+   /advisor                      # show the active model
+   /advisor openrouter/anthropic/claude-opus-4-7
+   /advisor claude-opus-4-7      # bare name, resolved when unambiguous
+   /advisor reset                # back to the config/env/default value
+   ```
+2. **Environment variables** — `OPENCODE_ADVISOR_MODEL="provider/model"`, or `OPENCODE_ADVISOR_PROVIDER` + `OPENCODE_ADVISOR_MODEL`.
+3. **Plugin options** in `opencode.json(c)`.
+4. **Built-in default** — `deepseek/deepseek-v4-pro`.
 
-```json
+```jsonc
 {
-  "plugin": [
-    ["@u007/opencode-advisor", { "model": "anthropic/claude-opus-4-7" }]
+  "plugins": [
+    {
+      "package": "./opencode-advisor/src/advisor",
+      "options": { "model": "anthropic/claude-opus-4-7" }
+    }
   ]
 }
 ```
 
-Or split form: `["@u007/opencode-advisor", { "providerID": "anthropic", "modelID": "claude-opus-4-7" }]`.
+Split form is also accepted: `{ "providerID": "anthropic", "modelID": "claude-opus-4-7" }`.
 
-**2. Environment variables** (override config):
-
-```bash
-export OPENCODE_ADVISOR_MODEL="anthropic/claude-opus-4-7"
-# or split:
-export OPENCODE_ADVISOR_PROVIDER="anthropic"
-export OPENCODE_ADVISOR_MODEL="claude-opus-4-7"
-```
-
-The chosen provider must be authenticated in OpenCode (`/connect`).
+The chosen provider must be authenticated in OpenCode (`/connect`). `/advisor` validates the model against the ones currently available before saving it.
 
 ## How the executor knows when to call it
 
@@ -80,67 +101,17 @@ The tool description tells the model:
 - On long tasks: at least once before approach + once before done
 - Give advice serious weight; surface conflicts rather than silently switching
 
-## BTW Command
+## BTW Command (unchanged — V1 only)
 
-A `/btw` (by-the-way) slash command that spawns a fully ephemeral sub-session to answer your question independently. The BTW answer appears as a card in the main session without interrupting the currently running agent.
+The `/btw` plugin in this fork is identical to upstream. It uses the V1 plugin API (`command.execute.before` + `@opencode-ai/sdk`), so it does **not** load on OpenCode 2.x. It is included for OpenCode 1.x users only; install it with the upstream instructions if you are on V1.
 
-```
-User: /btw what is the capital of France?
-   ↓
-Acknowledged immediately — agent continues working
-   ↓
-Ephemeral session investigates in background, reads files, answers
-   ↓
-Answer card appears in session — main conversation uninterrupted
-```
+## Migrating from V1
 
-### How it works
-
-1. User types `/btw <question>`
-2. Plugin intercepts via `command.execute.before` hook, acknowledges immediately
-3. Background process creates an ephemeral session via SDK (no parentID — fully independent)
-4. Feeds it the main session transcript + the question
-5. Ephemeral session runs, reads files, investigates
-6. Captures the single response
-7. Deletes the ephemeral session
-8. Appends answer as a card to main session via `session.prompt({ noReply: true })` — no AI response triggered
-9. `/btw` message stays visible; current agent unaffected
-
-### Install
-
-```bash
-bun run setup btw      # install/upgrade via setup script
-bun run setup         # interactive mode, select BTW
-```
-
-Or drop `src/btw.ts` into `~/.config/opencode/plugins/` and `commands/btw.md` into `~/.config/opencode/commands/`.
-
-Or via npm (add as separate plugin):
-
-```json
-{
-  "plugin": ["@u007/opencode-advisor", "@u007/opencode-advisor/btw"]
-}
-```
-
-### Config
-
-Pass options in the plugin entry:
-
-```json
-{
-  "plugin": [
-    ["@u007/opencode-advisor/btw", { "model": "deepseek/deepseek-v4-pro" }]
-  ]
-}
-```
-
-Or env vars: `OPENCODE_BTW_MODEL`, `OPENCODE_BTW_PROVIDER`.
-
-## Requirements
-
-- OpenCode >= 1.4.x
-- DeepSeek API key configured via `/connect` in OpenCode
+- `plugin` → `plugins` in config; tuple entries → `{ "package": ..., "options": {...} }`.
+- The advisor plugin default-exports `Plugin.define({ id, setup })` instead of returning a hooks object.
+- The advisor call no longer creates and deletes an ephemeral session — it uses stateless generation.
+- The advisor model moved from the `config` hook to `ctx.storage` (`/advisor`), env vars, and `ctx.options`.
+- The `/btw` plugin was not ported and keeps its V1 entrypoint.
 
 ## License
 
