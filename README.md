@@ -23,6 +23,17 @@ Disable the injection with the `policy` option if you only want the tool descrip
 { "plugins": [{ "package": "./opencode-advisor/src/advisor", "options": { "policy": false } }] }
 ```
 
+## Footer badge
+
+The TUI part adds a counter to the prompt footer for the current session:
+
+```
+1 advice        (after one advisor call)
+2 advices       (after two)
+```
+
+It counts both call shapes: a part named `advisor` (direct tool call) and an `execute` part whose code calls `tools.advisor()` (Code Mode). Merely searching for or mentioning the word "advisor" does not count. The counter is session-scoped and disappears when there are no calls.
+
 ```
 Executor: "I need to plan this implementation → calls advisor()"
          ↓

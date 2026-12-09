@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.0 — 2026-12-09
+
+A TUI part now shows how many times the advisor was consulted in the current session.
+
+- Footer badge on `prompt.footer.status`: `1 advice`, `2 advices`, and so on.
+- Counts both shapes: a tool part named `advisor` and an `execute` part whose code
+  calls `tools.advisor()` (Code Mode). Searching for or mentioning "advisor" does not count.
+- Counting lives in `src/advice-count.ts` so it is testable without a TUI
+  (`bun run test`, 7 cases).
+- Setup script installs `tui.tsx` and `advice-count.ts` beside `index.ts`; the plugin
+  now reports `{ server: true, tui: true }` in the plugin list.
+
 ## 2.1.0 — 2026-12-09
 
 Make executors actually consult the advisor without being told to in the prompt.

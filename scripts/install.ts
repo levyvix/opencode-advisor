@@ -9,31 +9,38 @@ const VERSION = PKG.version
 const OPENCODE_DIR = join(process.env.HOME!, ".config", "opencode")
 const PLUGINS_DIR = join(OPENCODE_DIR, "plugins")
 
-// V2 discovers local plugins as directories containing `index.ts` (or `server.ts`).
+// V2 discovers local plugins as directories containing `index.ts` (or `server.ts`)
+// plus an optional `tui.tsx` part.
 type Target = {
   id: string
-  src: string
   dir: string
+  files: { name: string; src: string }[]
 }
 
 const TARGETS: Target[] = [
-  { id: "advisor", src: join(ROOT, "src", "advisor.ts"), dir: join(PLUGINS_DIR, "advisor") },
+  {
+    id: "advisor",
+    dir: join(PLUGINS_DIR, "advisor"),
+    files: [
+      { name: "index.ts", src: join(ROOT, "src", "advisor.ts") },
+      { name: "advice-count.ts", src: join(ROOT, "src", "advice-count.ts") },
+      { name: "tui.tsx", src: join(ROOT, "src", "tui.tsx") },
+    ],
+  },
 ]
-
-function dest(target: Target) {
-  return join(target.dir, "index.ts")
-}
 
 function ensureDir(path: string) {
   if (!existsSync(path)) mkdirSync(path, { recursive: true })
 }
 
 function checkStatus(target: Target) {
-  const file = dest(target)
-  if (!existsSync(file)) return "missing"
-  const installed = readFileSync(file, "utf-8")
-  const source = readFileSync(target.src, "utf-8")
-  return installed === source ? "current" : "stale"
+  if (!existsSync(target.dir)) return "missing"
+  for (const file of target.files) {
+    const dest = join(target.dir, file.name)
+    if (!existsSync(dest)) return "missing"
+    if (readFileSync(dest, "utf-8") !== readFileSync(file.src, "utf-8")) return "stale"
+  }
+  return "current"
 }
 
 function showStatus() {
@@ -50,15 +57,20 @@ function showStatus() {
 function install(target: Target) {
   ensureDir(target.dir)
   console.log(`Installing ${target.id} v${VERSION}...`)
-  copyFileSync(target.src, dest(target))
-  console.log(`  ${target.id} → ${dest(target)}`)
+  for (const file of target.files) {
+    const dest = join(target.dir, file.name)
+    copyFileSync(file.src, dest)
+    console.log(`  ${file.name} → ${dest}`)
+  }
 }
 
 function remove(target: Target) {
-  const file = dest(target)
-  if (existsSync(file)) {
-    unlinkSync(file)
-    console.log(`  removed ${file}`)
+  for (const file of target.files) {
+    const dest = join(target.dir, file.name)
+    if (existsSync(dest)) {
+      unlinkSync(dest)
+      console.log(`  removed ${dest}`)
+    }
   }
 }
 
