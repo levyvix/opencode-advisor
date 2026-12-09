@@ -29,7 +29,22 @@ Executor continues with advice integrated
 
 ## Install
 
-### Local plugin directory (recommended)
+### One command (no clone)
+
+```bash
+bunx github:levyvix/opencode-advisor --all
+```
+
+That resolves the repo, runs the setup script, and writes
+`~/.config/opencode/plugins/advisor/index.ts`. Pin a release with
+`bunx github:levyvix/opencode-advisor#v2.0.0 --all`.
+
+`npx github:levyvix/opencode-advisor --all` works too on a healthy Node install.
+Once published, `bunx @u007/opencode-advisor --all` is equivalent.
+
+Useful flags: `--status`, `--all`, `--remove advisor`, `--help`.
+
+### Local plugin directory
 
 OpenCode V2 loads every directory under `~/.config/opencode/plugins/` that contains an `index.ts` (`server.ts` also works):
 
